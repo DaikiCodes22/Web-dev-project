@@ -4,7 +4,7 @@ import { Pill } from 'lucide-react';
 // Stored URLs look like /api/uploads/products/abc.jpg. If the API lives on another origin (VITE_API_URL), prefix it.
 const API = import.meta.env.VITE_API_URL || '';
 const ORIGIN = /^https?:\/\//.test(API) ? new URL(API).origin : '';
-export const imageSrc = (url) => (url ? ORIGIN + url : null);
+export const imageSrc = (url) => (url ? (/^https?:\/\//.test(url) ? url : ORIGIN + url) : null);
 
 /** Product photo, or a neutral placeholder when there is none (or the file can't load). */
 export default function ProductImage({ src, alt = '', size = 40, className = '' }) {
