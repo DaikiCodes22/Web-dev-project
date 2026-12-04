@@ -38,7 +38,7 @@ async function ordersReport({ status, q, from, to }) {
             ph.store_type AS storeType, ph.city, o.status, o.payment_method AS paymentMethod,
             (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS itemCount,
             (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS totalUnits,
-            o.subtotal, GREATEST(o.subtotal - o.total, 0) AS discountTotal, o.total,
+            o.subtotal, o.total,
             i.invoice_no AS invoiceNo, i.amount_paid AS amountPaid,
             CASE WHEN i.id IS NULL THEN 'unbilled'
                  WHEN i.status = 'void' THEN 'void'
@@ -67,7 +67,6 @@ async function ordersReport({ status, q, from, to }) {
     paymentMethod: r.paymentMethod,
     paymentStatus: r.paymentStatus,
     subtotal: round2(num(r.subtotal)),
-    discountTotal: round2(num(r.discountTotal)),
     total: round2(num(r.total)),
     invoiceNo: r.invoiceNo || '',
     amountPaid: round2(num(r.amountPaid)),
@@ -94,7 +93,6 @@ async function ordersReport({ status, q, from, to }) {
       { key: 'paymentMethod', label: 'Payment Method' },
       { key: 'paymentStatus', label: 'Payment Status' },
       { key: 'subtotal', label: 'Subtotal', type: 'currency' },
-      { key: 'discountTotal', label: 'Discount', type: 'currency' },
       { key: 'total', label: 'Total', type: 'currency' },
       { key: 'invoiceNo', label: 'Invoice No' },
       { key: 'amountPaid', label: 'Amount Paid', type: 'currency' },
@@ -345,7 +343,6 @@ async function salesReport({ period = 'monthly', from, to }) {
             COUNT(*) AS orders,
             COUNT(DISTINCT o.pharmacy_id) AS activePharmacies,
             COALESCE(SUM(o.subtotal), 0) AS subtotal,
-            COALESCE(SUM(GREATEST(o.subtotal - o.total, 0)), 0) AS discounts,
             COALESCE(SUM(o.total), 0) AS sales
      FROM orders o
      ${clause}
@@ -384,7 +381,6 @@ async function salesReport({ period = 'monthly', from, to }) {
       activePharmacies: num(o.activePharmacies),
       unitsSold: num(it.unitsSold),
       subtotal: round2(num(o.subtotal)),
-      discounts: round2(num(o.discounts)),
       sales,
       costOfGoods: cost,
       grossProfit: profit,
@@ -410,7 +406,6 @@ async function salesReport({ period = 'monthly', from, to }) {
       { key: 'activePharmacies', label: 'Active Pharmacies', type: 'number' },
       { key: 'unitsSold', label: 'Units Sold', type: 'number' },
       { key: 'subtotal', label: 'Subtotal', type: 'currency' },
-      { key: 'discounts', label: 'Discounts', type: 'currency' },
       { key: 'sales', label: 'Total Sales', type: 'currency' },
       { key: 'costOfGoods', label: 'Cost of Goods', type: 'currency' },
       { key: 'grossProfit', label: 'Gross Profit', type: 'currency' },
