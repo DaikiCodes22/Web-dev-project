@@ -14,6 +14,13 @@ const SALES_STATUS = "status NOT IN ('cancelled','pending_approval')"; // an ord
 
 /* ---------------------------------------------------------------- KPI cards */
 async function kpis() {
+  const customers = await one(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)), 0) AS cur,
+            COALESCE(SUM(created_at < DATE_SUB(NOW(), INTERVAL 30 DAY) AND created_at >= DATE_SUB(NOW(), INTERVAL 60 DAY)), 0) AS prev
+     FROM pharmacies`
+  );
+
   const ord = await one(
     `SELECT COALESCE(SUM(created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)), 0) AS cur,
             COALESCE(SUM(created_at < DATE_SUB(NOW(), INTERVAL 30 DAY) AND created_at >= DATE_SUB(NOW(), INTERVAL 60 DAY)), 0) AS prev
@@ -24,12 +31,6 @@ async function kpis() {
     `SELECT COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN total ELSE 0 END), 0) AS cur,
             COALESCE(SUM(CASE WHEN created_at < DATE_SUB(NOW(), INTERVAL 30 DAY) AND created_at >= DATE_SUB(NOW(), INTERVAL 60 DAY) THEN total ELSE 0 END), 0) AS prev
      FROM orders WHERE ${SALES_STATUS}`
-  );
-
-  const rev = await one(
-    `SELECT COALESCE(SUM(CASE WHEN paid_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN amount ELSE 0 END), 0) AS cur,
-            COALESCE(SUM(CASE WHEN paid_at < DATE_SUB(NOW(), INTERVAL 30 DAY) AND paid_at >= DATE_SUB(NOW(), INTERVAL 60 DAY) THEN amount ELSE 0 END), 0) AS prev
-     FROM payments`
   );
 
   const prf = await one(
@@ -46,15 +47,13 @@ async function kpis() {
   const prevOrders = num(ord.prev);
   const curSales = num(sls.cur);
   const prevSales = num(sls.prev);
-  const curRevenue = num(rev.cur);
-  const prevRevenue = num(rev.prev);
   const curProfit = num(prf.cur);
   const prevProfit = num(prf.prev);
 
   return {
+    totalCustomers: { count: num(customers.total), changePct: pctChange(num(customers.cur), num(customers.prev)), previous: num(customers.prev) },
     totalOrders: { count: curOrders, changePct: pctChange(curOrders, prevOrders), previous: prevOrders },
     totalSales: { amount: curSales, changePct: pctChange(curSales, prevSales), previous: prevSales },
-    revenue: { amount: curRevenue, changePct: pctChange(curRevenue, prevRevenue), previous: prevRevenue },
     profit: {
       amount: curProfit,
       changePct: pctChange(curProfit, prevProfit),
@@ -64,8 +63,8 @@ async function kpis() {
   };
 }
 
-/* ------------------------------------------------------------ Revenue trend */
-async function revenueTrend() {
+/* -------------------------------------------------------------- Profit trend */
+async function profitTrend() {
   const now = new Date();
   const first = new Date(now.getFullYear(), now.getMonth(), 1);
   const buckets = Array.from({ length: 12 }, (_, i) => addMonths(first, -(11 - i))).map((d) => ({
@@ -75,9 +74,12 @@ async function revenueTrend() {
   }));
 
   const data = await rows(
-    `SELECT DATE_FORMAT(paid_at, '%Y-%m') AS k, COALESCE(SUM(amount), 0) AS v
-     FROM payments
-     WHERE paid_at >= ?
+    `SELECT DATE_FORMAT(o.created_at, '%Y-%m') AS k,
+            COALESCE(SUM(oi.quantity * (oi.unit_price - p.unit_cost)), 0) AS v
+     FROM orders o
+     JOIN order_items oi ON oi.order_id = o.id
+     JOIN products p ON p.id = oi.product_id
+     WHERE o.${SALES_STATUS} AND o.created_at >= ?
      GROUP BY k`,
     [ymd(buckets[0].start)]
   );
@@ -203,9 +205,9 @@ async function recentOrders() {
 /* ---------------------------------------------------------------- Summary */
 async function summary() {
   const lowStockAll = await Product.lowStock();
-  const [k, revTrend, pipe, fe, best, recent] = await Promise.all([
+  const [k, profit, pipe, fe, best, recent] = await Promise.all([
     kpis(),
-    revenueTrend(),
+    profitTrend(),
     pipeline(),
     fefo(),
     bestSellers(lowStockAll),
@@ -214,7 +216,7 @@ async function summary() {
 
   return {
     kpis: k,
-    revenueTrend: revTrend,
+    profitTrend: profit,
     pipeline: pipe,
     fefo: fe,
     lowStock: { count: lowStockAll.length, items: lowStockAll.slice(0, 5) },
