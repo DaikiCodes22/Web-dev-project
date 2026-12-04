@@ -1,0 +1,7 @@
+node_modules
+.env
+uploads/products/*
+uploads/permits/*
+uploads/returns/*
+!uploads/permits/.gitkeep
+scripts

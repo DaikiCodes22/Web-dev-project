@@ -1,0 +1,32 @@
+{
+  "name": "pharmacy-b2b-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "REST API for the APD pharmaceutical wholesale platform",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:setup": "node scripts/setup-db.js",
+    "db:schema": "node scripts/setup-db.js --no-seed",
+    "smoke": "node scripts/smoke-test.js",
+    "test:returns": "node scripts/returns-finance-test.js",
+    "test:status": "node scripts/payment-status-test.js",
+    "test:payments": "node scripts/payment-method-test.js",
+    "test:images": "node scripts/product-image-test.js",
+    "rbac": "node scripts/rbac-test.js"
+  },
+  "engines": { "node": ">=18.11" },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "multer": "^1.4.5-lts.1",
+    "mysql2": "^3.11.0"
+  }
+}
