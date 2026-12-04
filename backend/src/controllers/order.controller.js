@@ -5,6 +5,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const { oneOf, pagination, positiveInt } = require('../utils/validate');
 const path = require('path');
 const { removeFile, DELIVERY_DIR } = require('../middleware/deliveryPhoto.middleware');
+const { uploadObject, sendObject } = require('../services/objectStorage.service');
 
 const { PAYMENT_METHODS } = require('../utils/pricing');
 
@@ -52,6 +53,7 @@ exports.deliveryProof = asyncHandler(async (req, res) => {
     const pharmacy = await Customer.findByOwner(req.user.id);
     if (!pharmacy || pharmacy.id !== order.pharmacyId) throw new ApiError(404, 'Proof of delivery not found');
   }
+  if (order.deliveryPhoto.includes('/')) return sendObject(order.deliveryPhoto, 'private', res);
   res.sendFile(path.join(DELIVERY_DIR, path.basename(order.deliveryPhoto)));
 });
 
@@ -61,9 +63,10 @@ exports.updateStatus = asyncHandler(async (req, res) => {
   try {
     if (to === 'delivered' && !proof) throw new ApiError(422, 'Upload a proof of delivery photo before marking this order delivered');
     if (to !== 'delivered' && proof) throw new ApiError(422, 'A proof of delivery photo can only be uploaded when marking an order delivered');
+    if (proof) await uploadObject(proof, 'delivery');
     await Order.updateStatus(Number(req.params.id), to, req.user.id, proof?.filename || null);
   } catch (err) {
-    removeFile(proof);
+    await removeFile(proof);
     throw err;
   }
   res.json(await Order.findById(req.params.id));

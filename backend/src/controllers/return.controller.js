@@ -5,6 +5,7 @@ const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { pagination } = require('../utils/validate');
 const { removeFiles, RETURN_DIR } = require('../middleware/returnPhoto.middleware');
+const { uploadObject, sendObject } = require('../services/objectStorage.service');
 
 const isOwner = (u) => u.role === 'pharmacy_owner';
 
@@ -29,10 +30,11 @@ exports.create = asyncHandler(async (req, res) => {
     const b = req.body;
     let items = b.items;
     if (typeof items === 'string') { try { items = JSON.parse(items); } catch { throw new ApiError(422, 'The list of products was not understood'); } }
+    for (const file of files) await uploadObject(file, 'returns');
     const id = await Return.create({ pharmacyId: ph.id, userId: req.user.id, orderId: Number(b.orderId), reasonType: b.reasonType, details: b.details, items, photoFiles: files });
     res.status(201).json(await Return.findById(id));
   } catch (err) {
-    removeFiles(files); // the request wasn't saved, so don't keep its photos
+    await removeFiles(files); // the request wasn't saved, so don't keep its photos
     throw err;
   }
 });
@@ -73,5 +75,6 @@ exports.photo = asyncHandler(async (req, res) => {
   await visible(req);
   const p = await Return.photo(Number(req.params.id), Number(req.params.photoId));
   if (!p) throw new ApiError(404, 'Photo not found');
+  if (p.fileName.includes('/')) return sendObject(p.fileName, 'private', res);
   res.sendFile(path.join(RETURN_DIR, path.basename(p.fileName)));
 });

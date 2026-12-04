@@ -7,6 +7,7 @@ const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { required, oneOf, isFutureDate } = require('../utils/validate');
 const { removePermitFile } = require('../middleware/upload.middleware');
+const { uploadObject } = require('../services/objectStorage.service');
 
 const sign = (user) => jwt.sign({ id: user.id, role: user.role, tv: user.tokenVersion || 0 }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN });
 
@@ -33,6 +34,7 @@ exports.register = asyncHandler(async (req, res) => {
     const existingUser = await User.findByEmail(b.email);
     if (existingUser) throw new ApiError(409, 'An account with this email already exists.');
 
+    await uploadObject(req.file, 'permits');
     userId = await withTransaction(async (conn) => {
       const id = await User.create({ email: b.email, passwordHash: await bcrypt.hash(b.password, 10), fullName: b.fullName, phone: b.phone, role: 'pharmacy_owner' }, conn);
       await Customer.create({
@@ -43,7 +45,7 @@ exports.register = asyncHandler(async (req, res) => {
       return id;
     });
   } catch (err) {
-    removePermitFile(req.file);
+    await removePermitFile(req.file);
     throw err;
   }
   const user = await User.findById(userId);

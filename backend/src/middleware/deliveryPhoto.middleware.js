@@ -1,18 +1,13 @@
-const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const multer = require('multer');
 const ApiError = require('../utils/ApiError');
+const { deleteObject } = require('../services/objectStorage.service');
 
+// Legacy path retained so existing local files can still be downloaded during migration.
 const DELIVERY_DIR = path.resolve(__dirname, '..', '..', process.env.DELIVERY_PHOTO_DIR || 'uploads/delivery');
-fs.mkdirSync(DELIVERY_DIR, { recursive: true });
-
 const EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, DELIVERY_DIR),
-    filename: (_req, file, cb) => cb(null, `${crypto.randomBytes(16).toString('hex')}${EXT[file.mimetype]}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => (EXT[file.mimetype] ? cb(null, true) : cb(new ApiError(422, 'Proof of delivery must be a JPG, PNG or WebP image'))),
 }).single('proof');
@@ -23,9 +18,9 @@ const deliveryPhotoUpload = (req, res, next) => upload(req, res, (err) => {
   return next(err);
 });
 
-function removeFile(file) {
-  if (!file?.filename) return;
-  try { fs.unlinkSync(path.join(DELIVERY_DIR, path.basename(file.filename))); } catch { /* already gone */ }
+async function removeFile(file) {
+  if (file?.storageKey) await deleteObject(file.storageKey, 'private');
+  else if (typeof file === 'string' && file.includes('/')) await deleteObject(file, 'private');
 }
 
 module.exports = { deliveryPhotoUpload, removeFile, DELIVERY_DIR };

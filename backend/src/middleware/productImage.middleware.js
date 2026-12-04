@@ -1,11 +1,11 @@
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const multer = require('multer');
 const ApiError = require('../utils/ApiError');
+const { deleteObject, keyFromPublicUrl } = require('../services/objectStorage.service');
 
-// Product photos are public catalog content, so they get their own folder. Permits (uploads/permits) are never served.
-const PRODUCT_DIR = path.resolve(__dirname, '..', '..', process.env.PRODUCT_IMAGE_DIR);
+// Retained only to serve product photos saved before the R2 migration.
+const PRODUCT_DIR = path.resolve(__dirname, '..', '..', process.env.PRODUCT_IMAGE_DIR || 'uploads/products');
 fs.mkdirSync(PRODUCT_DIR, { recursive: true });
 
 const EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
@@ -13,10 +13,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const PUBLIC_PATH = '/api/uploads/products';
 
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, PRODUCT_DIR),
-    filename: (_req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + EXT[file.mimetype]),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: MAX_BYTES, files: 1 },
   fileFilter: (_req, file, cb) => (EXT[file.mimetype] ? cb(null, true) : cb(new ApiError(422, 'The image must be a JPG, PNG or WebP file'))),
 }).single('image');
@@ -26,13 +23,9 @@ const productImageUpload = (req, res, next) => upload(req, res, (err) => {
   return next(err);
 });
 
-const publicUrl = (filename) => `${PUBLIC_PATH}/${filename}`;
-
-function removeFile(ref) {
-  try {
-    const name = typeof ref === 'string' ? path.basename(ref) : ref && ref.filename;
-    if (name) fs.unlinkSync(path.join(PRODUCT_DIR, path.basename(name)));
-  } catch { /* already gone */ }
+async function removeFile(ref) {
+  const key = typeof ref === 'string' ? keyFromPublicUrl(ref) : ref?.storageKey;
+  if (key) await deleteObject(key, 'public');
 }
 
-module.exports = { productImageUpload, PRODUCT_DIR, PUBLIC_PATH, publicUrl, removeFile };
+module.exports = { productImageUpload, PRODUCT_DIR, PUBLIC_PATH, removeFile };

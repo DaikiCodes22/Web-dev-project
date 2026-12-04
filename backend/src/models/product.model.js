@@ -1,6 +1,7 @@
 const { pool, withTransaction } = require('../config/database');
 const { MIN_SHELF_LIFE_DAYS } = require('../utils/pricing');
 const ApiError = require('../utils/ApiError');
+const { publicUrl } = require('../services/objectStorage.service');
 
 // Sellable stock = unexpired batches with at least MIN_SHELF_LIFE_DAYS left
 const STOCK_JOIN = `
@@ -25,7 +26,13 @@ function stockStatus(p) {
   if (p.nextExpiryDays !== null && p.nextExpiryDays <= 60) return 'expiring';
   return 'healthy';
 }
-const shape = (p) => p && { ...p, requiresPrescription: !!p.requiresPrescription, isActive: !!p.isActive, stockStatus: stockStatus(p) };
+const shape = (p) => p && {
+  ...p,
+  imageUrl: typeof p.imageUrl === 'string' && p.imageUrl.startsWith('products/') ? publicUrl(p.imageUrl) : p.imageUrl,
+  requiresPrescription: !!p.requiresPrescription,
+  isActive: !!p.isActive,
+  stockStatus: stockStatus(p),
+};
 
 async function list({ q, category, includeInactive, limit, offset }) {
   const where = [];

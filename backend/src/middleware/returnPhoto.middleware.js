@@ -1,20 +1,14 @@
-const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const multer = require('multer');
 const ApiError = require('../utils/ApiError');
+const { deleteObject } = require('../services/objectStorage.service');
 
-// Photos of damaged goods are evidence, so they are NOT public: they are only streamed through an authenticated endpoint.
+// Legacy path retained so existing local files can still be downloaded during migration.
 const RETURN_DIR = path.resolve(__dirname, '..', '..', process.env.RETURN_PHOTO_DIR || 'uploads/returns');
-fs.mkdirSync(RETURN_DIR, { recursive: true });
-
 const EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, RETURN_DIR),
-    filename: (_req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + EXT[file.mimetype]),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 5 },
   fileFilter: (_req, file, cb) => (EXT[file.mimetype] ? cb(null, true) : cb(new ApiError(422, 'Photos must be JPG, PNG or WebP files'))),
 }).array('photos', 5);
@@ -25,10 +19,8 @@ const returnPhotoUpload = (req, res, next) => upload(req, res, (err) => {
   return next(err);
 });
 
-function removeFiles(list = []) {
-  for (const f of list) {
-    try { fs.unlinkSync(path.join(RETURN_DIR, path.basename(typeof f === 'string' ? f : f.filename))); } catch { /* already gone */ }
-  }
+async function removeFiles(list = []) {
+  await Promise.all(list.map((file) => file?.storageKey ? deleteObject(file.storageKey, 'private') : null));
 }
 
 module.exports = { returnPhotoUpload, removeFiles, RETURN_DIR };

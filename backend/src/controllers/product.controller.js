@@ -5,7 +5,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const { generateSku } = require('../utils/skuGenerator');
 const { round2 } = require('../utils/pricing');
 const { required, pagination, positiveInt } = require('../utils/validate');
-const { publicUrl, removeFile } = require('../middleware/productImage.middleware');
+const { removeFile } = require('../middleware/productImage.middleware');
+const { uploadObject } = require('../services/objectStorage.service');
 
 const isStaff = (u) => u.role !== 'pharmacy_owner';
 
@@ -38,11 +39,12 @@ exports.create = asyncHandler(async (req, res) => {
     if (b.unitCost !== undefined && b.unitCost !== '' && !(Number(b.unitCost) >= 0)) throw new ApiError(422, 'Cost per pack must be zero or more');
 
     const sku = b.sku?.trim() || (await generateSku(b));
-    const imageUrl = req.file ? publicUrl(req.file.filename) : null; // the photo is optional
+    if (req.file) await uploadObject(req.file, 'products', 'public');
+    const imageUrl = req.file ? req.file.filename : null; // the photo is optional
     const id = await Product.create({ ...b, sku, imageUrl });
     res.status(201).json(await Product.findById(id));
   } catch (err) {
-    removeFile(req.file);
+    await removeFile(req.file);
     throw err;
   }
 });
@@ -79,11 +81,12 @@ exports.alerts = asyncHandler(async (_req, res) => {
 exports.setImage = asyncHandler(async (req, res) => {
   if (!req.file) throw new ApiError(422, 'Choose an image file to upload');
   const product = await Product.findById(req.params.id);
-  if (!product) { removeFile(req.file); throw new ApiError(404, 'Product not found'); }
+  if (!product) { await removeFile(req.file); throw new ApiError(404, 'Product not found'); }
   try {
-    await Product.setImage(product.id, publicUrl(req.file.filename));
-  } catch (err) { removeFile(req.file); throw err; }
-  removeFile(product.imageUrl);
+    await uploadObject(req.file, 'products', 'public');
+    await Product.setImage(product.id, req.file.filename);
+  } catch (err) { await removeFile(req.file); throw err; }
+  await removeFile(product.imageUrl);
   res.json(await Product.findById(product.id));
 });
 
@@ -91,6 +94,6 @@ exports.removeImage = asyncHandler(async (req, res) => {
   const product = await Product.findById(req.params.id);
   if (!product) throw new ApiError(404, 'Product not found');
   await Product.setImage(product.id, null);
-  removeFile(product.imageUrl);
+  await removeFile(product.imageUrl);
   res.json(await Product.findById(product.id));
 });
