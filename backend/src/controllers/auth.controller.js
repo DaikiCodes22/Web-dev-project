@@ -25,6 +25,9 @@ exports.register = asyncHandler(async (req, res) => {
   if (!isFutureDate(b.licenseExpiry)) throw new ApiError(422, 'Your license has already expired');
   const storeType = oneOf(b.storeType || 'independent', ['independent', 'chain', 'hospital'], 'storeType');
 
+  const existingUser = await User.findByEmail(b.email);
+  if (existingUser) throw new ApiError(409, 'An account with this email already exists.');
+
   const userId = await withTransaction(async (conn) => {
     const id = await User.create({ email: b.email, passwordHash: await bcrypt.hash(b.password, 10), fullName: b.fullName, phone: b.phone, role: 'pharmacy_owner' }, conn);
     await Customer.create({
@@ -35,7 +38,11 @@ exports.register = asyncHandler(async (req, res) => {
     return id;
   });
   const user = await User.findById(userId);
-  res.status(201).json({ token: sign(user), user: User.publicUser(user), message: 'Account created. Our team will verify your license before you can order.' });
+  res.status(201).json({
+    token: sign(user),
+    user: User.publicUser(user),
+    message: 'Account created successfully. Please sign in with your registered email and password.',
+  });
 });
 
 exports.me = asyncHandler(async (req, res) => {
