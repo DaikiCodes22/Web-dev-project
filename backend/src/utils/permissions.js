@@ -15,6 +15,8 @@ const PERMISSION_META = {
   'payments.record': 'Record invoice payments',
   'users.manage': 'Manage staff accounts and roles',
   'logs.view': 'View activity logs',
+  'returns.manage': 'Review returns and issue refunds',
+  'finance.view': 'View payments and invoices',
 };
 const ALL = Object.keys(PERMISSION_META);
 
@@ -35,6 +37,7 @@ const permissionsFor = (role) => ROLE_PERMISSIONS[role] || [];
 const can = (role, permission) => permissionsFor(role).includes(permission);
 
 const RULES = [
+  ['GET', /^\/admin\/reports/, 'dashboard.view'],
   ['GET', /^\/admin\/dashboard/, 'dashboard.view'],
   ['GET', /^\/admin\/invoices/, 'orders.view'],
   ['POST', /^\/admin\/invoices\/\d+\/payments/, 'payments.record'],
@@ -42,6 +45,8 @@ const RULES = [
   ['*', /^\/customers/, 'customers.manage'],
   ['GET', /^\/products/, 'inventory.view'],
   ['*', /^\/products/, 'inventory.manage'],
+  ['GET', /^\/finance/, 'finance.view'],
+  ['*', /^\/returns/, 'returns.manage'],
   ['GET', /^\/orders/, 'orders.view'],
   ['*', /^\/orders/, 'orders.process'],
 ];
