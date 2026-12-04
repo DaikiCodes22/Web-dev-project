@@ -180,7 +180,8 @@ async function recentOrders() {
   const terms = { COD: 'Cash on delivery', BANK: 'Online / bank', EWALLET: 'E-wallet' };
   return list.map((o) => {
     const payment = (() => {
-      if (o.status === 'cancelled' || o.invoiceStatus === 'void') return { tone: 'neutral', label: 'Cancelled' };
+      if (o.status === 'cancelled') return { tone: 'neutral', label: 'Cancelled' };
+      if (o.invoiceStatus === 'void') return { tone: 'neutral', label: 'Refunded' };
       if (o.invoiceStatus === 'paid') return { tone: 'green', label: 'Paid' };
       if (o.invoiceStatus && o.daysOverdue > 0) return { tone: 'red', label: `Overdue ${o.daysOverdue} day${o.daysOverdue === 1 ? '' : 's'}` };
       if (o.invoiceStatus === 'partial') return { tone: 'yellow', label: 'Partly paid' };
