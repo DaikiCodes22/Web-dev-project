@@ -3,6 +3,8 @@ const Customer = require('../models/customer.model');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { oneOf, pagination, positiveInt } = require('../utils/validate');
+const path = require('path');
+const { removeFile, DELIVERY_DIR } = require('../middleware/deliveryPhoto.middleware');
 
 const { PAYMENT_METHODS } = require('../utils/pricing');
 
@@ -43,8 +45,26 @@ exports.get = asyncHandler(async (req, res) => {
   res.json(order);
 });
 
+exports.deliveryProof = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order || !order.deliveryPhoto) throw new ApiError(404, 'Proof of delivery not found');
+  if (isOwner(req.user)) {
+    const pharmacy = await Customer.findByOwner(req.user.id);
+    if (!pharmacy || pharmacy.id !== order.pharmacyId) throw new ApiError(404, 'Proof of delivery not found');
+  }
+  res.sendFile(path.join(DELIVERY_DIR, path.basename(order.deliveryPhoto)));
+});
+
 exports.updateStatus = asyncHandler(async (req, res) => {
   const to = oneOf(req.body.status, ['batching', 'in_transit', 'delivered', 'cancelled'], 'status');
-  await Order.updateStatus(Number(req.params.id), to, req.user.id);
+  const proof = req.file;
+  try {
+    if (to === 'delivered' && !proof) throw new ApiError(422, 'Upload a proof of delivery photo before marking this order delivered');
+    if (to !== 'delivered' && proof) throw new ApiError(422, 'A proof of delivery photo can only be uploaded when marking an order delivered');
+    await Order.updateStatus(Number(req.params.id), to, req.user.id, proof?.filename || null);
+  } catch (err) {
+    removeFile(proof);
+    throw err;
+  }
   res.json(await Order.findById(req.params.id));
 });

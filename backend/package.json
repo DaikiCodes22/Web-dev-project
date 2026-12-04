@@ -9,6 +9,7 @@
     "dev": "node --watch src/server.js",
     "db:setup": "node scripts/setup-db.js",
     "db:schema": "node scripts/setup-db.js --no-seed",
+    "db:migrate:delivery-proof": "node scripts/migrate-delivery-proof.js",
     "smoke": "node scripts/smoke-test.js",
     "test:returns": "node scripts/returns-finance-test.js",
     "test:status": "node scripts/payment-status-test.js",

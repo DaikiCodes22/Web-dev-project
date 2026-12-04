@@ -18,4 +18,6 @@ const permitUpload = multer({
   fileFilter: (_req, file, cb) => (EXT[file.mimetype] ? cb(null, true) : cb(new ApiError(422, 'Permit must be a PDF, JPG or PNG file'))),
 });
 
-module.exports = { permitUpload, UPLOAD_DIR };
+const removePermitFile = (file) => file && fs.unlink(file.path, () => {});
+
+module.exports = { permitUpload, UPLOAD_DIR, removePermitFile };

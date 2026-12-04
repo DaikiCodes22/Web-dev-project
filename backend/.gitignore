@@ -3,5 +3,6 @@ node_modules
 uploads/products/*
 uploads/permits/*
 uploads/returns/*
+uploads/delivery/*
 !uploads/permits/.gitkeep
 scripts

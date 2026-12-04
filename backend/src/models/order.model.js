@@ -15,6 +15,7 @@ const SELECT = `
   o.id, o.order_no AS orderNo, o.pharmacy_id AS pharmacyId, ph.name AS pharmacyName, o.status,
   o.payment_method AS paymentMethod, o.payment_status AS paymentStatusField, o.subtotal, o.total, o.notes,
   o.created_at AS createdAt, o.approved_at AS approvedAt, o.shipped_at AS shippedAt, o.delivered_at AS deliveredAt,
+  o.delivery_photo AS deliveryPhoto,
   (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS itemCount, ${PAYMENT_SQL}`;
 const FROM = `FROM orders o JOIN pharmacies ph ON ph.id = o.pharmacy_id LEFT JOIN invoices i ON i.order_id = o.id`;
 
@@ -138,7 +139,7 @@ const NEXT = { batching: 'in_transit', in_transit: 'delivered' };
 const STAMP = { in_transit: 'shipped_at', delivered: 'delivered_at' };
 
 /** Move an order through the pipeline: pending → batching → in_transit → delivered (or cancelled while pending) */
-async function updateStatus(orderId, to, adminId) {
+async function updateStatus(orderId, to, adminId, deliveryPhoto = null) {
   if (to === 'batching') return approve(orderId, adminId);
   const [[order]] = await pool.query('SELECT status, payment_method FROM orders WHERE id = ?', [orderId]);
   if (!order) throw new ApiError(404, 'Order not found');
@@ -154,6 +155,12 @@ async function updateStatus(orderId, to, adminId) {
   let extraUpdate = '';
   if (to === 'delivered' && order.payment_method === 'COD') {
     extraUpdate = ", payment_status = 'paid'";
+  }
+
+  if (to === 'delivered') {
+    if (!deliveryPhoto) throw new ApiError(422, 'A proof of delivery photo is required');
+    await pool.query(`UPDATE orders SET status = ?, ${STAMP[to]} = NOW(), delivery_photo = ? ${extraUpdate} WHERE id = ?`, [to, deliveryPhoto, orderId]);
+    return;
   }
 
   await pool.query(`UPDATE orders SET status = ?, ${STAMP[to]} = NOW() ${extraUpdate} WHERE id = ?`, [to, orderId]);
